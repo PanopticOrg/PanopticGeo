@@ -218,10 +218,16 @@ def test_geo_map_without_coordinates(project, plugin):
     assert result.notifs[0].type.name == 'ERROR'
 
 
-def test_geo_map_action_is_registered_with_conditions(plugin):
+def test_geo_map_action_is_registered(plugin):
     desc = next(f for f in plugin.registered_functions if f.name == 'geo_map')
     params = {p.name: p for p in desc.params}
     assert params['source'].type == 'enum'
     assert params['latitude'].type == 'property'
-    assert params['coordinates'].visible_if[0].values == [CoordinateSource.one_property.value]
+    assert params['coordinates'].type == 'property'
+    assert all(p.visible_if is None for p in desc.params)
     assert 'map' in desc.hooks
+
+
+def test_geo_map_accepts_emptied_spacing(project, plugin):
+    result = plugin.geo_map(ActionContext(), source=CoordinateSource.exif, duplicate_spacing='')
+    assert len(_map_points(result)) == 3

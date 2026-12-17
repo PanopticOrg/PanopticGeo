@@ -45,12 +45,7 @@ class GeoPlugin(APlugin):
         self._props_lock = threading.Lock()
         self._without_gps: set[str] = set()
         self.add_action_easy(self.extract_gps, ['execute'])
-        self.add_action_easy(self.geo_map, ['map', 'execute'], visible_if={
-            'latitude': {'source': [CoordinateSource.two_properties]},
-            'longitude': {'source': [CoordinateSource.two_properties]},
-            'coordinates': {'source': [CoordinateSource.one_property]},
-            'duplicate_spacing': {'spread_duplicates': [True]},
-        })
+        self.add_action_easy(self.geo_map, ['map', 'execute'])
 
     def extract_gps(self, context: ActionContext) -> ActionResult:
         """Read the GPS position in the EXIF metadata of the selected images and store it in the gps_latitude and gps_longitude properties."""
@@ -68,11 +63,11 @@ class GeoPlugin(APlugin):
                 duplicate_spacing: float = 1.0, map_name: str = '') -> ActionResult:
         """Create a spatial view placing images by their geographic position (Web Mercator projection, north up).
         @source: where the coordinates are read from
-        @latitude: number property holding the latitudes, in decimal degrees
-        @longitude: number property holding the longitudes, in decimal degrees
-        @coordinates: text property holding both, e.g. "48.8584, 2.2945" or 48°51'30"N 2°17'40"E
+        @latitude: with "Latitude + longitude properties": number property holding the latitudes, in decimal degrees
+        @longitude: with "Latitude + longitude properties": number property holding the longitudes, in decimal degrees
+        @coordinates: with "One lat, lon text property": text property holding both, e.g. "48.8584, 2.2945" or 48°51'30"N 2°17'40"E
         @spread_duplicates: lay out the images sharing the same position on a small spiral around it instead of stacking them
-        @duplicate_spacing: distance between those images (the map has a radius of 100)
+        @duplicate_spacing: with spread_duplicates: distance between those images (the map has a radius of 100)
         @map_name: name for the saved map (auto-generated if empty)
         """
         sha1s = self._get_sha1s(context)
@@ -86,7 +81,9 @@ class GeoPlugin(APlugin):
                 message=f'None of the {len(sha1s)} images has valid coordinates',
             )])
 
-        points = layout(positions, spread_duplicates, duplicate_spacing)
+        # Panoptic < 1.0.1 passes an emptied number field as a string
+        spacing = to_float(duplicate_spacing)
+        points = layout(positions, spread_duplicates, 1.0 if spacing is None else spacing)
         flat = [v for sha1, (x, y) in points.items() for v in (sha1, x, y)]
         point_map = self.project.upsert_map(Map(
             id=-1, source=self.name, name=map_name or default_name,
